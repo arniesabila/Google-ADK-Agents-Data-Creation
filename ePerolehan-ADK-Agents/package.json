@@ -1,0 +1,9 @@
+{
+  "name": "eperolehan-adk-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Playwright runtime dependency for ePerolehan ADK Account Creation Agent",
+  "dependencies": {
+    "playwright": "^1.48.0"
+  }
+}

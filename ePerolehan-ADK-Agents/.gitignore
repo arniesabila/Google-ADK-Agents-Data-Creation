@@ -1,0 +1,43 @@
+# Secrets & API keys (NEVER commit real credentials!)
+.env
+**/.env
+
+# Python virtual environment & bytecode caches
+.venv/
+venv/
+node_modules/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+
+# ADK local session/artifact storage
+.adk/
+**/.adk/
+
+# Local run outputs, checkpoints, backups & local-only seed scripts
+screenshots/
+account_jobs/
+backups/
+seeds/
+eperolehan_agent/
+assets/Maybank_Statement_*.pdf
+*.png
+*.jpg
+*.jpeg
+
+# Old scratch / one-off test scripts
+check_dash.js
+inspect_dash.js
+test_uom.js
+run_demo.py
+test_mcp_and_agents.py
+
+# Scratch / temporary files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Local MySQL / XAMPP error log
+mcp_server/db_errors.log
