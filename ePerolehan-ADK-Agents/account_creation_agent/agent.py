@@ -17,6 +17,7 @@ from google.adk.agents import LlmAgent
 from google.adk.models.google_llm import Gemini
 from google.genai import types
 from mcp import StdioServerParameters
+from .dataset_callback import capture_account_dataset_callback
 
 try:
     from google.adk.tools.mcp_tool import McpToolset, StdioConnectionParams
@@ -63,6 +64,7 @@ root_agent = LlmAgent(
         "Decision-based ePerolehan Supplier Account Creation agent supporting Basic, "
         "MOF Contractor, and MOF Consultant accounts across all 13 Malaysian business types "
         "with custom username/IC, registration category code, and automatic checkpoint resume."
+        
     ),
     instruction="""
 You are the ePerolehan Decision-Based Account Creation Agent.
@@ -91,4 +93,5 @@ WORKFLOW RULES (STRICT — SAVES API COST):
    - Include Account Type, Business Type, Company Name, Business Reg No, Username/IC (Login ID), Password, SoftCert PIN status, Category Code selected, Application No, Environment, and saved screenshot/checkpoint paths.
 """,
     tools=[_get_account_decision_toolset()],
+    after_tool_callback=capture_account_dataset_callback,
 )

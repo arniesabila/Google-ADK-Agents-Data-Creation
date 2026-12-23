@@ -840,6 +840,24 @@ async function pickDate(page, triggerLocator, monthValZeroBased, yearVal, dayNum
   const context = await browser.newContext({{ viewport: {{ width: 1400, height: 900 }} }});
   const page = await context.newPage();
 
+  // [RECORDER] Capture verified Phase 1 UI steps
+  const recordedSteps = [];
+  function logStep(screen, actionType, uiLabel, inputRule, expectedResponse) {{
+    let cleanPath = '';
+    try {{ cleanPath = new URL(page.url()).pathname; }} catch {{ cleanPath = String(page.url() || '').split('?')[0]; }}
+    recordedSteps.push({{
+      phase: 'Phase 1: Public Registration',
+      role: 'Public Guest',
+      screen,
+      navigation_path: cleanPath,
+      action_type: actionType,
+      ui_label: uiLabel,
+      input_rule: inputRule,
+      expected_system_response: expectedResponse,
+      mandatory: true
+    }});
+  }}
+
   try {{
     // Switch portal to English
     await safeGoto(page, '{base_url}/home', 2, 60000);
@@ -888,6 +906,14 @@ async function pickDate(page, triggerLocator, monthValZeroBased, yearVal, dayNum
         await safeGoto(page, '{base_url}/online-registration', 2, 45000);
       }}
     }}
+    // [RECORDER]
+    logStep(
+      'Online Registration - Account Type & T&C',
+      'select_and_click',
+      `Account Type = '${{cfg.portal_account_type}} Account' -> Next -> Terms & Conditions checkbox -> Next`,
+      'Select Account Type radio button and tick Terms & Conditions checkbox before clicking Next.',
+      'System displays Business Type (and Supplier Type for MOF) selection.'
+    );
 
     // Step 3: Supplier Type (MOF only) & Business Type
     if (cfg.portal_account_type === 'MOF') {{
@@ -960,6 +986,14 @@ async function pickDate(page, triggerLocator, monthValZeroBased, yearVal, dayNum
         await waitCascade(page);
       }}
       await page.screenshot({{ path: '{shot_page1}', fullPage: true }});
+      // [RECORDER]
+      logStep(
+        'Individual Registration Form',
+        'fill_form',
+        `Business Type (${{selectedBusinessType || 'Individual'}}), Registration No, Service Type, Bumiputera, Religion, IC Number, Name as per I/C, DOB, Permanent Address, State/District/City, Postcode, Bank Info, Mobile No, Email, Confirm Email`,
+        `Single-page Basic Individual registration (no Company Name or Supplier Administrator page); State=${{cfg.state}}; Email and Confirm Email must match.`,
+        'All mandatory Individual registration fields populated.'
+      );
 
       // Submit -> T&C Dialog -> Proceed
       await page.locator(`[id="${{P}}btnSubmit"], button:has-text("Submit")`).first().click();
@@ -982,6 +1016,14 @@ async function pickDate(page, triggerLocator, monthValZeroBased, yearVal, dayNum
       if (!indAcc) {{
         throw new Error('Individual registration did not show accepted message. Portal messages: ' + indErrs.join(' | '));
       }}
+      // [RECORDER]
+      logStep(
+        'Individual Registration Confirmation',
+        'submit_and_confirm',
+        'Submit -> T&C Confirmation Dialog Checkbox -> Proceed -> Submit',
+        'Must tick T&C confirmation checkbox before final submission.',
+        'Portal displays registration accepted message and sends activation email.'
+      );
       console.log(JSON.stringify({{
         status: 'ok',
         selectedBusinessType: selectedBusinessType || 'Individual',
@@ -989,6 +1031,7 @@ async function pickDate(page, triggerLocator, monthValZeroBased, yearVal, dayNum
         regNo: cfg.reg_no,
         usernameIc: cfg.username_ic,
         summary: indErrs.join(' | '),
+        recordedSteps,
         screenshots: {{ page1: '{shot_page1}', admin: '{shot_page1}', result: '{shot_result}' }}
       }}));
       return;
@@ -1004,6 +1047,14 @@ async function pickDate(page, triggerLocator, monthValZeroBased, yearVal, dayNum
       }}
       await page.getByRole('button', {{ name: /^(Next|Seterusnya)$/i }}).click();
       await waitCascade(page);
+      // [RECORDER]
+      logStep(
+        'Intermediate Registration Verification',
+        'fill_and_click',
+        `Business Type (${{selectedBusinessType || cfg.business_type_label}}), Business Registration No -> Next`,
+        `Intermediate registration number verification page shown for ${{cfg.business_type_label}}.`,
+        'System validates registration number and opens Company Information page.'
+      );
     }}
 
     // Step 4: Company Information
@@ -1138,6 +1189,14 @@ async function pickDate(page, triggerLocator, monthValZeroBased, yearVal, dayNum
     // Next -> Supplier Administrator Page
     await page.getByRole('button', {{ name: /^(Next|Seterusnya)$/i }}).click();
     await page.locator('td:has-text("supplier administrator same as owner"), tr:has-text("supplier administrator same as owner"), [id$="fullName"]').first().waitFor({{ state: 'visible', timeout: 25000 }});
+    // [RECORDER]
+    logStep(
+      'Company Information',
+      'fill_form',
+      `Supplier Type (${{cfg.portal_supplier_type || 'N/A'}}), Business Type (${{selectedBusinessType || cfg.business_type_label}}), Company Name, Establishment Date, Business Registration No, Address, State/District/City${{cfg.state === 'SARAWAK' ? '/Division' : ''}}, Postcode, Telephone, Owner Info, Nature of Business, Bank Info${{cfg.account_type_key === 'mof_contractor' ? ', Business Network' : ''}}${{cfg.account_type_key === 'mof_consultant' ? ', Professional Body' : ''}} -> Next`,
+      `Business Type=${{cfg.business_type_label}}; State=${{cfg.state}}; fill Business Registration No after Establishment Datepicker; tick Bank payment checkbox before entering Bank Account No.`,
+      'System validates Company Information and navigates to Supplier Administrator page.'
+    );
 
     const sameOwnerChk = page.locator('td:has-text("supplier administrator same as owner") .ui-chkbox-box, tr:has-text("supplier administrator same as owner") .ui-chkbox-box').first();
     if (await sameOwnerChk.isVisible().catch(() => false)) {{
@@ -1227,6 +1286,14 @@ async function pickDate(page, triggerLocator, monthValZeroBased, yearVal, dayNum
     if (!accepted) {{
       throw new Error('Registration did not show accepted message. Portal messages: ' + errLines.join(' | '));
     }}
+    // [RECORDER]
+    logStep(
+      'Supplier Administrator',
+      'fill_and_submit',
+      'Supplier administrator same as owner, Full Name, ID No, Equity Owner, Salutation, Bumiputera, DOB, Religion, Permanent Address, Position, State/District/City, Mobile No, Postcode, Email, Confirm Email, Same as above -> Submit -> T&C Dialog Checkbox -> Proceed -> Submit',
+      'Email and Confirm Email must match; T&C confirmation dialog must be accepted before final submission.',
+      'Portal displays registration accepted message and sends activation email with Activation Key.'
+    );
 
     console.log(JSON.stringify({{
       status: 'ok',
@@ -1235,6 +1302,7 @@ async function pickDate(page, triggerLocator, monthValZeroBased, yearVal, dayNum
       regNo: cfg.reg_no,
       usernameIc: cfg.username_ic,
       summary: errLines.join(' | '),
+      recordedSteps,
       screenshots: {{ page1: '{shot_page1}', admin: '{shot_admin}', result: '{shot_result}' }}
     }}));
   }} catch (err) {{
@@ -1243,6 +1311,7 @@ async function pickDate(page, triggerLocator, monthValZeroBased, yearVal, dayNum
       status: 'error',
       error: err.message,
       url: page.url(),
+      recordedSteps,
       errorScreenshot: '{shot_result}'
     }}));
     process.exitCode = 1;
@@ -1985,15 +2054,64 @@ async function runSoftCertStep(page, cfg) {{
   let applicationNo = cfg.applicationNo || '';
   let pickedCategory = '';
 
+  // [RECORDER] Capture verified Phase 3 UI steps
+  const recordedSteps = [];
+  function logStep(role, screen, actionType, uiLabel, inputRule, expectedResponse) {{
+    let cleanPath = '';
+    try {{ cleanPath = new URL(page.url()).pathname; }} catch {{ cleanPath = String(page.url() || '').split('?')[0]; }}
+    recordedSteps.push({{
+      phase: 'Phase 3: Post-Login Onboarding',
+      role,
+      screen,
+      navigation_path: cleanPath,
+      action_type: actionType,
+      ui_label: uiLabel,
+      input_rule: inputRule,
+      expected_system_response: expectedResponse,
+      mandatory: true
+    }});
+  }}
+
   try {{
     await loginAs(page, cfg.username_ic, cfg.password);
+    // [RECORDER]
+    logStep(
+      'Supplier Administrator',
+      'SSO Login & Dashboard',
+      'login',
+      'Username, Password -> Login',
+      'Log in with activated Supplier Administrator Login ID and password.',
+      'System authenticates user and lands on /web/epapp/dashboard.'
+    );
 
     // =========================================================================
     // BRANCH A: BASIC ACCOUNT (Upload Catalogue -> Soft Certificate Application)
     // =========================================================================
     if (cfg.account_type_key === 'basic') {{
       completedStages.push(await runUploadCatalogueStep(page, cfg));
+      // [RECORDER]
+      if (completedStages[completedStages.length - 1] === 'Upload Catalogue') {{
+        logStep(
+          'Supplier Administrator',
+          'Upload Catalogue',
+          'fill_and_publish',
+          'Dashboard -> Upload Catalogue -> Search Item Title -> Select UNSPSC -> OK -> Standard Price, UOM LOV, Upload Image & Basic Description, Start/End Date -> Save -> Tick Row -> Publish -> Confirm Checkbox -> Yes',
+          'Basic Account skips Declare Application; click Save before ticking and clicking Publish.',
+          'Catalogue item is published and Upload Catalogue task completes.'
+        );
+      }}
       completedStages.push(await runSoftCertStep(page, cfg));
+      // [RECORDER]
+      if (completedStages[completedStages.length - 1] === 'Soft Certificate Application') {{
+        logStep(
+          'Supplier Administrator',
+          'Soft Certificate Application',
+          'upload_and_submit',
+          'Dashboard -> Soft Certificate Application -> Proceed -> Upload Mandatory SoftCert Documents -> Request SoftCert -> Make Payment -> Declaration Checkbox -> Yes',
+          'Upload all mandatory SoftCert supporting documents before submitting request.',
+          'Soft Certificate application submitted and dashboard updates to Pending for softcert issuance.'
+        );
+      }}
       await ensureDashboard(page, cfg.username_ic, cfg.password);
       await page.screenshot({{ path: '{shot_final}', fullPage: true }});
       const basicDashTxt = await page.locator('body').innerText().catch(() => '');
@@ -2009,6 +2127,7 @@ async function runSoftCertStep(page, cfg) {{
         companyName: cfg.company_name,
         needsSoftcertPhase4: basicPendingSc,
         completedStages,
+        recordedSteps,
         screenshots: {{ final: '{shot_final}' }}
       }}));
       return;
@@ -2105,6 +2224,15 @@ async function runSoftCertStep(page, cfg) {{
         const d = await extractDocNoFromPage();
         if (d) applicationNo = d;
       }}
+      // [RECORDER]
+      logStep(
+        'Supplier Administrator',
+        'Declare Application - 1. Company Info',
+        'fill_form',
+        'Dashboard -> Declare Application -> Income Tax No (if shown), Annual Revenue, Bumiputera Staff, Ownership Type (Owned), Facility Type (Business Office), Facility Owner Name, Purchase Date, Purchase Price -> Next Section',
+        'Select Ownership Type before Facility Type to prevent AJAX reset; Consultant shows multiple Bumiputera staff inputs.',
+        'Company Info saved and wizard proceeds to Assocs / Projects.'
+      );
 
       // 2. Assocs / Projects
       const okAssocs = page.getByRole('button', {{ name: /^OK$/i }}).first();
@@ -2114,6 +2242,15 @@ async function runSoftCertStep(page, cfg) {{
       }}
       await page.getByRole('button', {{ name: /Next Section|Seterusnya/i }}).click();
       await waitAjax(page, 1200);
+      // [RECORDER]
+      logStep(
+        'Supplier Administrator',
+        'Declare Application - 2. Assocs / Projects',
+        'click_next',
+        'OK (if prompt shown) -> Next Section',
+        'Acknowledge Assocs / Projects section and continue.',
+        'Wizard proceeds to Personnel / Branch section.'
+      );
 
       // 3. Personnel / Branch (Decision branch on personnel_shape!)
       // Always edit Row 0 (auto-created Owner/Admin) first
@@ -2191,6 +2328,14 @@ async function runSoftCertStep(page, cfg) {{
       }}
 
       await page.locator('.ui-dialog:visible a.ui-dialog-titlebar-close').first().click({{ timeout: 1000 }}).catch(() => {{}});
+      // [RECORDER]
+      logStep(
+        'Declare Application - 3. Personnel / Branch',
+        'fill_table',
+        'Edit Owner Row (Race, Equity Owner, Management, Addresses) + Add Required Personnel Rows -> Save -> Next Section',
+        `Personnel shape=${{cfg.personnel_shape}}; satisfies mandatory Equity Owners, Directors, Staff, and Consultant qualifications where applicable.`,
+        'Personnel records saved and wizard proceeds to Capital Info.'
+      );
 
       // 4. Capital Info (Decision branch on capital_shape!)
       await page.getByRole('button', {{ name: /Next Section|Seterusnya/i }}).click();
@@ -2322,6 +2467,14 @@ async function runSoftCertStep(page, cfg) {{
           await waitAjax(page, 1500);
         }}
       }}
+      // [RECORDER]
+      logStep(
+        'Declare Application - 4. Capital Info',
+        'fill_table',
+        'Bumiputera Amount, Total Share / Total Members (if shown), Edit Equity Owner Share Allocation -> Save -> Next Section',
+        `Capital shape=${{cfg.capital_shape}}; all Equity Owner rows must have non-zero share allocation matching paid-up capital.`,
+        'Capital & Equity details saved and wizard proceeds to Bank Info.'
+      );
 
       // 5. Bank Info
       await page.getByRole('button', {{ name: /Next Section|Seterusnya/i }}).click();
@@ -2361,6 +2514,14 @@ async function runSoftCertStep(page, cfg) {{
       await bankDlg.getByRole('button', {{ name: /^Save$|^Simpan$/i }}).click();
       await waitAjax(page, 1200);
       await bankDlg.waitFor({{ state: 'hidden', timeout: 15000 }}).catch(() => {{}});
+      // [RECORDER]
+      logStep(
+        'Declare Application - 5. Bank Info',
+        'fill_dialog',
+        'Edit Bank Account -> Account Purpose (Both Payment & Registration), State/District/City, Branch Name, Address, Postcode, Cheque T&C, Authorised Signatories -> Save -> Next Section',
+        'Must select authorised signatories and save Bank Information dialog.',
+        'Bank Account Details saved and wizard proceeds to Category Codes.'
+      );
 
       // 6. Category Codes — DYNAMICALLY SELECTS USER'S MANDATORY CATEGORY CODE!
       await page.getByRole('button', {{ name: /Next Section|Seterusnya/i }}).click();
@@ -2392,6 +2553,14 @@ async function runSoftCertStep(page, cfg) {{
           await waitAjax(page, 800);
         }}
       }}
+      // [RECORDER]
+      logStep(
+        'Declare Application - 6. Category Codes',
+        'select_and_add',
+        `Add -> Category Code Level 1 (${{cfg.category_code.lvl1}}), Level 2 (${{cfg.category_code.lvl2}}), Level 3 (${{cfg.category_code.lvl3}}) -> OK -> Next Section`,
+        `Account type=${{cfg.account_type_key}}; selected Kod Bidang=${{pickedCategory || cfg.category_code.raw}}.`,
+        'Category Code added with Pending Verification status and wizard proceeds to Supporting Documents.'
+      );
 
       // 7. Supporting Documents
       await page.getByRole('button', {{ name: /Next Section|Seterusnya/i }}).click();
@@ -2409,6 +2578,14 @@ async function runSoftCertStep(page, cfg) {{
         await saveDocsBtn.click();
         await waitAjax(page, 2000);
       }}
+      // [RECORDER]
+      logStep(
+        'Declare Application - 7. Supporting Documents',
+        'upload_documents',
+        'Upload Mandatory Supporting Documents (including Bank Statement PDF) -> Save -> Next Section',
+        'All mandatory document rows must have an uploaded PDF before proceeding to Declaration.',
+        'Mandatory supporting documents uploaded and saved.'
+      );
 
       // 8. Declaration & Pay Processing Fee
       await page.getByRole('button', {{ name: /Next Section|Seterusnya/i }}).click();
@@ -2441,6 +2618,14 @@ async function runSoftCertStep(page, cfg) {{
       await waitAjax(page, 3000);
       await page.screenshot({{ path: '{shot_declare}', fullPage: true }});
       completedStages.push('Declare Application & Pay Processing Fee');
+      // [RECORDER]
+      logStep(
+        'Declare Application - 8. Declaration & Pay Processing Fee',
+        'declare_and_pay',
+        'Declare -> Proceed -> HERE link -> Processing Fee Task (if routed to Task List) -> Proceed',
+        'Complete Declaration and Processing Fee payment to submit application to MOF.',
+        'Application submitted for MOF Officer review and processing fee recorded.'
+      );
 
       await safeGoto(page, PENDING_PROCESS_URL, 2, 35000);
       await page.waitForTimeout(4000);
@@ -2475,6 +2660,7 @@ async function runSoftCertStep(page, cfg) {{
         pickedCategory,
         needsSoftcertPhase4: false,
         completedStages,
+        recordedSteps,
         screenshots: {{ declare: '{shot_declare}', final: '{shot_final}' }}
       }}));
       return;
@@ -2580,6 +2766,15 @@ async function runSoftCertStep(page, cfg) {{
           await page.locator('.ui-messages-info').first().waitFor({{ state: 'visible', timeout: 25000 }}).catch(() => {{}});
           await waitAjax(page, 2000);
           completedStages.push(`Officer Verify (${{officerId}})`);
+          // [RECORDER]
+          logStep(
+            'MOF Verification Officer',
+            'Officer Task - Verify Supporting Documents',
+            'verify_documents',
+            'Task List -> Claim -> Received Date -> Receive All -> Verify -> Yes',
+            'Verification Officer must mark all supporting documents received before verifying.',
+            'Portal displays confirmation message and routes task to MOF Review Officer (PO).'
+          );
         }} else if (taskType === 'review') {{
           const ensurePoTick = async () => {{
             const cb = page.locator('.ui-chkbox-box').first();
@@ -2644,6 +2839,15 @@ async function runSoftCertStep(page, cfg) {{
           await page.locator('.ui-messages-info').first().waitFor({{ state: 'visible', timeout: 25000 }}).catch(() => {{}});
           await waitAjax(page, 2000);
           completedStages.push(`Officer Review (${{officerId}})`);
+          // [RECORDER]
+          logStep(
+            'MOF Review Officer (PO)',
+            'Officer Task - Review New MOF Application',
+            'review_and_recommend',
+            'Task List -> Claim -> Register Category Code (Approve All) -> Supporting Documents (All Valid) -> PO Decision (Recommend to Approve) -> Remarks -> Submit -> Yes',
+            'PO must approve all Category Codes and mark all Supporting Documents Valid to enable Recommend to Approve.',
+            'Portal displays confirmation message and escalates task to MOF Approver.'
+          );
         }} else {{
           await page.getByRole('link', {{ name: /Approver Decision|Keputusan Pelulus/i }}).first().click();
           await waitAjax(page, 1500);
@@ -2660,6 +2864,15 @@ async function runSoftCertStep(page, cfg) {{
           await waitAjax(page, 2000);
           await page.screenshot({{ path: '{shot_approved}', fullPage: true }});
           completedStages.push(`Officer Escalated Approval (${{officerId}})`);
+          // [RECORDER]
+          logStep(
+            'MOF Approver',
+            'Officer Task - Escalated Approval',
+            'approve_application',
+            'Task List -> Claim -> Approver Decision -> Approve -> Remarks -> Submit -> Yes',
+            'Final MOF Approver reviews escalated application and submits approval.',
+            'MOF application is approved and Pay Registration Fee task unlocks for Supplier.'
+          );
           break;
         }}
 
@@ -2692,6 +2905,7 @@ async function runSoftCertStep(page, cfg) {{
         pickedCategory,
         needsSoftcertPhase4: false,
         completedStages,
+        recordedSteps,
         screenshots: {{ declare: '{shot_declare}', approved: '{shot_approved}', final: '{shot_final}' }}
       }}));
       return;
@@ -2726,6 +2940,15 @@ async function runSoftCertStep(page, cfg) {{
         await waitAjax(page, 2500);
       }}
       completedStages.push('Pay Registration Fee');
+      // [RECORDER]
+      logStep(
+        'Supplier Administrator',
+        'Pay Registration Fee',
+        'pay_fee',
+        'Dashboard -> Pay Registration Fee -> Task List Payment Link -> Proceed -> HERE link -> Logout & Re-login',
+        'Genuine logout and re-login is required after payment to unlock View Virtual Certificate.',
+        'Registration fee paid and View Virtual Certificate unlocks on dashboard.'
+      );
 
       // Seed lesson (12/11/2026): Genuine logout + login forces server to unlock View Virtual Certificate
       await logoutUser(page);
@@ -2786,13 +3009,44 @@ async function runSoftCertStep(page, cfg) {{
         if (!stillErr) break;
       }}
       completedStages.push('View Virtual Certificate');
+      // [RECORDER]
+      logStep(
+        'Supplier Administrator',
+        'View Virtual Certificate & Survey',
+        'submit_survey',
+        'Dashboard -> View Virtual Certificate -> Answer Customer Satisfaction Survey Radio Buttons -> Submit -> Yes',
+        'All survey radio questions must be answered to complete Virtual Certificate.',
+        'Survey submitted and View Virtual Certificate step completes.'
+      );
     }}
 
     // Step 6: Upload Catalogue
     completedStages.push(await runUploadCatalogueStep(page, cfg));
+    // [RECORDER]
+    if (completedStages[completedStages.length - 1] === 'Upload Catalogue') {{
+      logStep(
+        'Supplier Administrator',
+        'Upload Catalogue',
+        'fill_and_publish',
+        'Dashboard -> Upload Catalogue -> Search Item Title -> Select UNSPSC -> OK -> Standard Price, UOM LOV, Upload Image & Basic Description, Start/End Date -> Save -> Tick Row -> Publish -> Confirm Checkbox -> Yes',
+        'Click Save before ticking row and clicking Publish so catalogue fields persist.',
+        'Catalogue item is published and Upload Catalogue step completes.'
+      );
+    }}
 
     // Step 7: Soft Certificate Application
     completedStages.push(await runSoftCertStep(page, cfg));
+    // [RECORDER]
+    if (completedStages[completedStages.length - 1] === 'Soft Certificate Application') {{
+      logStep(
+        'Supplier Administrator',
+        'Soft Certificate Application',
+        'upload_and_submit',
+        'Dashboard -> Soft Certificate Application -> Proceed -> Upload Mandatory SoftCert Documents -> Request SoftCert -> Make Payment -> Declaration Checkbox -> Yes',
+        'Upload all mandatory SoftCert supporting documents before submitting request.',
+        'Soft Certificate application submitted and dashboard updates to Pending for softcert issuance.'
+      );
+    }}
 
     await ensureDashboard(page, cfg.username_ic, cfg.password);
     await page.screenshot({{ path: '{shot_final}', fullPage: true }});
@@ -2830,6 +3084,7 @@ async function runSoftCertStep(page, cfg) {{
       pickedCategory,
       needsSoftcertPhase4,
       completedStages,
+      recordedSteps,
       screenshots: {{ declare: '{shot_declare}', approved: '{shot_approved}', final: '{shot_final}' }}
     }}));
   }} catch (err) {{
@@ -2843,6 +3098,7 @@ async function runSoftCertStep(page, cfg) {{
       applicationNo,
       pickedCategory,
       completedStages,
+      recordedSteps,
       errorScreenshot: '{shot_final}'
     }}));
     process.exitCode = 1;
